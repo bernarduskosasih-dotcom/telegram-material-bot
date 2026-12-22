@@ -15,12 +15,13 @@ const {
   startAdjustExcel, processAdjustmentExcel,
   getSession, clearSession, saveSession, isValidDate, isMaster,
 } = require("./lib/material");
+const { showBoxMenu, handleBoxCallback, handleBoxText } = require("./lib/box");
 const { sendMessage, answerCallback, getFileBuffer } = require("./lib/telegram");
 
 const app = express();
 app.use(express.json());
 
-app.get("/", (req, res) => res.send("Bot APT Material v3.1 running!"));
+app.get("/", (req, res) => res.send("Bot APT Material v3.2 running!"));
 
 // ============================================================
 // Endpoint untuk daily report (dipanggil oleh cron)
@@ -161,6 +162,7 @@ async function handleMessage(message) {
   if (text === "/status") return showTodayStatus(chatId);
   if (text === "/riwayat") return showHistory(chatId);
   if (text === "/stok") return showStockStatus(chatId);
+  if (text === "/box") return showBoxMenu(chatId);
   if (text === "/batal") {
     await clearSession(chatId);
     return sendMessage(chatId, "❌ Dibatalkan. Ketik /start untuk menu.");
@@ -169,6 +171,12 @@ async function handleMessage(message) {
   const session = await getSession(chatId);
 
   if (session) {
+    // Material Box (step berawalan bx_)
+    if (typeof session.step === "string" && session.step.startsWith("bx_")) {
+      const handled = await handleBoxText(chatId, session, text, userName);
+      if (handled) return;
+    }
+
     // Input jumlah pemakaian
     if (session.step === "input_quantity") {
       const quantity = parseFloat(text.replace(",", "."));
@@ -251,7 +259,8 @@ async function handleCallback(callbackQuery) {
       `7. Selesai!\n\n` +
       `/start — Menu | /laporan — Input\n` +
       `/status — Hari ini | /stok — Cek stok\n` +
-      `/riwayat — 7 hari | /batal — Batalkan`
+      `/riwayat — 7 hari | /box — Material Box\n` +
+      `/batal — Batalkan`
     );
   }
 
@@ -260,6 +269,9 @@ async function handleCallback(callbackQuery) {
     await sendMessage(chatId, "❌ Dibatalkan.");
     return showMainMenu(chatId, userName);
   }
+
+  // === MATERIAL BOX ===
+  if (data.startsWith("bx_")) return handleBoxCallback(chatId, data, userName);
 
   // === FLOW PEMAKAIAN ===
   if (data.startsWith("supplier_")) {
@@ -393,4 +405,4 @@ async function handleCallback(callbackQuery) {
 }
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Bot v3.1 running on port ${PORT}`));
+app.listen(PORT, () => console.log(`Bot v3.2 running on port ${PORT}`));
